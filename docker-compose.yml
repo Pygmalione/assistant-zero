@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  assistantzero:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: assistantzero
+    restart: unless-stopped
+
+    environment:
+      # Application
+      - NODE_ENV=production
+      - PORT=3000
+      - NEXT_PUBLIC_APP_NAME=AssistantZero
+      - NEXT_PUBLIC_APP_DESCRIPTION=AI Assistant powered by Agent Zero
+
+      # Agent Zero API Connection
+      - AGENT_ZERO_API_URL=http://agent-zero-core:80
+      - NEXT_PUBLIC_API_ENDPOINT=/api/chat
+
+      # Optional: Authentication (if needed)
+      - NEXTAUTH_URL=https://assistantzero.sophitech.pl
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-change-me-in-production}
+
+      # Feature Flags
+      - NEXT_PUBLIC_ENABLE_FILE_UPLOAD=true
+      - NEXT_PUBLIC_ENABLE_STREAMING=true
+      - NEXT_PUBLIC_MAX_FILE_SIZE=10485760
+
+    networks:
+      - coolify
+      - shared-network
+
+    labels:
+      # Coolify labels
+      - "coolify.managed=true"
+      - "coolify.version=4"
+      - "coolify.type=application"
+      - "coolify.name=assistantzero"
+
+      # Traefik routing
+      - "traefik.enable=true"
+      - "traefik.http.routers.assistantzero.rule=Host(`assistantzero.sophitech.pl`)"
+      - "traefik.http.routers.assistantzero.entrypoints=websecure"
+      - "traefik.http.routers.assistantzero.tls=true"
+      - "traefik.http.routers.assistantzero.tls.certresolver=letsencrypt"
+
+      # Service
+      - "traefik.http.services.assistantzero.loadbalancer.server.port=3000"
+
+      # Middleware (optional: compression, rate limiting)
+      - "traefik.http.routers.assistantzero.middlewares=assistantzero-compress"
+      - "traefik.http.middlewares.assistantzero-compress.compress=true"
+
+      # Health check
+      - "traefik.http.services.assistantzero.loadbalancer.healthcheck.path=/api/health"
+      - "traefik.http.services.assistantzero.loadbalancer.healthcheck.interval=30s"
+
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  coolify:
+    external: true
+  shared-network:
+    external: true
